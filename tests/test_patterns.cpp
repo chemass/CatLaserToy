@@ -95,7 +95,7 @@ TEST_CASE("RandomWalkPattern basic functionality") {
 }
 
 TEST_CASE("Figure8Pattern basic functionality") {
-    Figure8Pattern pattern(0.3f, 16); // radius=0.3, 16 points
+    Figure8Pattern pattern(16, 0.3f); // 16 points, scale=0.3
     
     NormalizedPoint points[50];
     int numPoints = pattern.generatePattern(points, 50);

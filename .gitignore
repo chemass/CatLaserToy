@@ -420,3 +420,4 @@ preproc/
 sketch/
 core/
 libraries/
+tests/*.exe

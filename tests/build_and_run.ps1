@@ -4,99 +4,95 @@
 param(
     [switch]$Clean,
     [switch]$Coverage,
-    [switch]$Profile,
+    [switch]$Profiler,
     [string]$TestSuite = "all"
 )
 
 Write-Host "Cat Laser Toy - Test Builder for Windows" -ForegroundColor Green
 Write-Host "=======================================" -ForegroundColor Green
 
-# Check if g++ is available
-try {
-    $gccVersion = & g++ --version 2>$null
-    Write-Host "Found G++: $($gccVersion[0])" -ForegroundColor Green
-} catch {
-    Write-Host "Error: g++ not found. Please install MinGW-w64 or MSYS2." -ForegroundColor Red
-    Write-Host "Download from: https://www.msys2.org/" -ForegroundColor Yellow
+$compiler = Get-Command g++.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($compiler) {
+    $CXX = $compiler.Source
+}
+elseif (Test-Path "C:\msys64\ucrt64\bin\g++.exe") {
+    $CXX = "C:\msys64\ucrt64\bin\g++.exe"
+}
+else {
+    Write-Host "Error: g++ not found. Install the MSYS2 UCRT64 GCC package and add its bin directory to PATH." -ForegroundColor Red
+    Write-Host "In the MSYS2 UCRT64 terminal: pacman -S mingw-w64-ucrt-x86_64-gcc" -ForegroundColor Yellow
     exit 1
 }
+$env:PATH = "$(Split-Path $CXX -Parent);$env:PATH"
+$gccVersion = & $CXX --version
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Error: Could not run $CXX" -ForegroundColor Red
+    exit 1
+}
+Write-Host "Found G++: $($gccVersion[0])" -ForegroundColor Green
 
 # Compiler settings
-$CXX = "g++"
-$CXXFLAGS = "-std=c++11 -Wall -Wextra -O2 -g"
-$INCLUDES = "-I. -I.."
+$CXXFLAGS = @("-std=c++11", "-Wall", "-Wextra", "-O2", "-g", "-DNOGDI")
+$INCLUDES = @("-I$PSScriptRoot", "-I$(Split-Path $PSScriptRoot -Parent)")
 
 if ($Coverage) {
-    $CXXFLAGS += " --coverage"
+    $CXXFLAGS += "--coverage"
 }
 
-if ($Profile) {
-    $CXXFLAGS += " -pg"
+if ($Profiler) {
+    $CXXFLAGS += "-pg"
 }
 
 # Clean if requested
 if ($Clean) {
     Write-Host "Cleaning build artifacts..." -ForegroundColor Yellow
-    Remove-Item -Path "*.exe" -ErrorAction SilentlyContinue
-    Remove-Item -Path "*.o" -ErrorAction SilentlyContinue
-    Remove-Item -Path "*.gcda" -ErrorAction SilentlyContinue
-    Remove-Item -Path "*.gcno" -ErrorAction SilentlyContinue
+    Remove-Item -Path "$PSScriptRoot\*.exe" -ErrorAction SilentlyContinue
+    Remove-Item -Path "$PSScriptRoot\*.o" -ErrorAction SilentlyContinue
+    Remove-Item -Path "$PSScriptRoot\*.gcda" -ErrorAction SilentlyContinue
+    Remove-Item -Path "$PSScriptRoot\*.gcno" -ErrorAction SilentlyContinue
     Write-Host "Clean completed." -ForegroundColor Green
     if ($TestSuite -eq "clean") { exit 0 }
 }
 
 # Build function
-function Build-Test {
+function Invoke-TestBuild {
     param($TestName, $Sources)
     
     Write-Host "Building $TestName..." -ForegroundColor Yellow
-    $Command = "$CXX $CXXFLAGS $INCLUDES -o $TestName.exe $Sources"
-    Write-Host "  Command: $Command" -ForegroundColor Gray
-    
-    $Output = & cmd /c $Command '2>&1'
+    $outputPath = Join-Path $PSScriptRoot "$TestName.exe"
+    $sourcePaths = @($Sources | ForEach-Object { Join-Path $PSScriptRoot $_ })
+    Write-Host "  Compiler: $CXX" -ForegroundColor Gray
+    & $CXX @CXXFLAGS @INCLUDES -o $outputPath @sourcePaths | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Build failed for $TestName" -ForegroundColor Red
-        Write-Host $Output -ForegroundColor Red
         return $false
-    } else {
-        Write-Host "  ✓ Build successful" -ForegroundColor Green
+    }
+    else {
+        Write-Host "  OK Build successful" -ForegroundColor Green
         return $true
     }
 }
 
 # Run test function
-function Run-Test {
+function Invoke-TestRun {
     param($TestName)
     
-    if (Test-Path "$TestName.exe") {
+    $testPath = Join-Path $PSScriptRoot "$TestName.exe"
+    if (Test-Path $testPath) {
         Write-Host "Running $TestName..." -ForegroundColor Yellow
-        & ".\$TestName.exe"
+        & $testPath | Out-Host
         if ($LASTEXITCODE -eq 0) {
-            Write-Host "  ✓ Tests passed" -ForegroundColor Green
+            Write-Host "  OK Tests passed" -ForegroundColor Green
             return $true
-        } else {
-            Write-Host "  ✗ Tests failed" -ForegroundColor Red
+        }
+        else {
+            Write-Host "  FAIL Tests failed" -ForegroundColor Red
             return $false
         }
-    } else {
-        Write-Host "  ✗ Test executable not found: $TestName.exe" -ForegroundColor Red
+    }
+    else {
+        Write-Host "  FAIL Test executable not found: $TestName.exe" -ForegroundColor Red
         return $false
-    }
-}
-
-# Test definitions
-$Tests = @{
-    "geometry" = @{
-        "sources" = "../Geometry.cpp test_geometry.cpp"
-        "name" = "test_geometry"
-    }
-    "patterns" = @{
-        "sources" = "../PatternGenerator.cpp test_patterns.cpp"
-        "name" = "test_patterns"
-    }
-    "motion" = @{
-        "sources" = "../MotionPlanner.cpp ../MotionExecutor.cpp test_motion_system.cpp"
-        "name" = "test_motion_system"
     }
 }
 
@@ -104,59 +100,84 @@ $BuildSuccess = $true
 $TestSuccess = $true
 
 # Build and run tests based on TestSuite parameter
-switch ($TestSuite.ToLower()) {
-    "geometry" {
-        $BuildSuccess = Build-Test $Tests.geometry.name $Tests.geometry.sources
-        if ($BuildSuccess) { $TestSuccess = Run-Test $Tests.geometry.name }
+if ($TestSuite -eq "geometry" -or $TestSuite -eq "all") {
+    $result = Invoke-TestBuild "test_geometry" @("..\Geometry.cpp", "test_geometry.cpp")
+    $BuildSuccess = $BuildSuccess -and $result
+    if ($result) {
+        $result = Invoke-TestRun "test_geometry"
+        $TestSuccess = $TestSuccess -and $result
     }
-    "patterns" {
-        $BuildSuccess = Build-Test $Tests.patterns.name $Tests.patterns.sources
-        if ($BuildSuccess) { $TestSuccess = Run-Test $Tests.patterns.name }
+}
+
+if ($TestSuite -eq "patterns" -or $TestSuite -eq "all") {
+    $result = Invoke-TestBuild "test_patterns" @("..\Geometry.cpp", "..\PatternGenerator.cpp", "test_patterns.cpp")
+    $BuildSuccess = $BuildSuccess -and $result
+    if ($result) {
+        $result = Invoke-TestRun "test_patterns"
+        $TestSuccess = $TestSuccess -and $result
     }
-    "motion" {
-        $BuildSuccess = Build-Test $Tests.motion.name $Tests.motion.sources
-        if ($BuildSuccess) { $TestSuccess = Run-Test $Tests.motion.name }
+}
+
+if ($TestSuite -eq "motion" -or $TestSuite -eq "all") {
+    $result = Invoke-TestBuild "test_motion_system" @("..\Geometry.cpp", "..\MotionPlanner.cpp", "..\PatternGenerator.cpp", "test_motion_system.cpp")
+    $BuildSuccess = $BuildSuccess -and $result
+    if ($result) {
+        $result = Invoke-TestRun "test_motion_system"
+        $TestSuccess = $TestSuccess -and $result
     }
-    "all" {
-        foreach ($test in $Tests.GetEnumerator()) {
-            $result = Build-Test $test.Value.name $test.Value.sources
-            $BuildSuccess = $BuildSuccess -and $result
-            
-            if ($result) {
-                $result = Run-Test $test.Value.name
-                $TestSuccess = $TestSuccess -and $result
-            }
-        }
-    }
-    default {
-        Write-Host "Unknown test suite: $TestSuite" -ForegroundColor Red
-        Write-Host "Available options: all, geometry, patterns, motion" -ForegroundColor Yellow
-        exit 1
-    }
+}
+
+if ($TestSuite -ne "geometry" -and $TestSuite -ne "patterns" -and $TestSuite -ne "motion" -and $TestSuite -ne "all") {
+    Write-Host "Unknown test suite: $TestSuite" -ForegroundColor Red
+    Write-Host "Available options: all, geometry, patterns, motion" -ForegroundColor Yellow
+    exit 1
 }
 
 # Coverage report
 if ($Coverage -and $BuildSuccess -and $TestSuccess) {
     Write-Host "Generating coverage report..." -ForegroundColor Yellow
+    $coverageFiles = @()
+    if ($TestSuite -eq "geometry" -or $TestSuite -eq "all") {
+        $coverageFiles += "test_geometry-Geometry.gcno"
+    }
+    if ($TestSuite -eq "patterns" -or $TestSuite -eq "all") {
+        $coverageFiles += "test_patterns-PatternGenerator.gcno"
+    }
+    if ($TestSuite -eq "motion" -or $TestSuite -eq "all") {
+        $coverageFiles += "test_motion_system-MotionPlanner.gcno"
+    }
+    Push-Location $PSScriptRoot
     try {
-        & gcov ../Geometry.cpp ../PatternGenerator.cpp ../MotionPlanner.cpp ../MotionExecutor.cpp
-        Write-Host "  ✓ Coverage report generated" -ForegroundColor Green
-    } catch {
-        Write-Host "  Warning: gcov not available for coverage analysis" -ForegroundColor Yellow
+        & gcov @coverageFiles | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  FAIL Coverage report generation failed" -ForegroundColor Red
+            $TestSuccess = $false
+        }
+        else {
+            Write-Host "  OK Coverage report generated" -ForegroundColor Green
+        }
+    }
+    catch {
+        Write-Host "  FAIL Could not run gcov: $_" -ForegroundColor Red
+        $TestSuccess = $false
+    }
+    finally {
+        Pop-Location
     }
 }
 
 # Summary
 Write-Host "`n=======================================" -ForegroundColor Green
 if ($BuildSuccess -and $TestSuccess) {
-    Write-Host "All tests completed successfully! ✓" -ForegroundColor Green
+    Write-Host "All tests completed successfully!" -ForegroundColor Green
     exit 0
-} else {
+}
+else {
     if (-not $BuildSuccess) {
-        Write-Host "Build failed! ✗" -ForegroundColor Red
+        Write-Host "Build failed!" -ForegroundColor Red
     }
     if (-not $TestSuccess) {
-        Write-Host "Tests failed! ✗" -ForegroundColor Red
+        Write-Host "Tests failed!" -ForegroundColor Red
     }
     exit 1
 }

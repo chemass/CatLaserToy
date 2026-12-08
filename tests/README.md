@@ -20,7 +20,10 @@ This directory contains comprehensive unit tests for the Cat Laser Toy ESP32 pro
 ```powershell
 # Install prerequisites (if needed)
 # Download and install MSYS2 from https://www.msys2.org/
-# Then: pacman -S mingw-w64-x86_64-gcc
+# In the MSYS2 UCRT64 terminal:
+# pacman -S mingw-w64-ucrt-x86_64-gcc
+# The script finds C:\msys64\ucrt64\bin automatically; for other
+# installations, add the toolchain's bin directory to PATH.
 
 # Run all tests
 .\build_and_run.ps1
@@ -79,12 +82,8 @@ make profile     # Performance profiling
 
 ### Motion System (test_motion_system.cpp)
 - ✅ MotionPlanner boundary setup and validation
-- ✅ MotionExecutor command queueing
-- ✅ Non-blocking execution and timing
-- ✅ Emergency stop functionality
-- ✅ Queue overflow protection
-- ✅ Integration testing with mocks
-- ✅ Hardware abstraction validation
+- ✅ MotionCommand construction and planner command generation
+- The current tests do not exercise MotionExecutor or its hardware controller.
 
 ## Test Structure
 
@@ -159,9 +158,8 @@ The tests are integrated with GitHub Actions for automated testing:
 ### Common Issues
 
 **Build Errors on Windows:**
-- Install MSYS2 and MinGW-w64 toolchain
-- Ensure g++ is in PATH
-- Run from PowerShell as Administrator if needed
+- Install the MSYS2 UCRT64 GCC package, not just MSYS2 itself.
+- If MSYS2 is installed outside `C:\msys64`, add its `ucrt64\bin` directory to PATH.
 
 **Test Failures:**
 - Check that source files haven't been modified incompatibly
