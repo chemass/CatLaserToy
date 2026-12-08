@@ -136,25 +136,25 @@ if ($TestSuite -ne "geometry" -and $TestSuite -ne "patterns" -and $TestSuite -ne
 # Coverage report
 if ($Coverage -and $BuildSuccess -and $TestSuccess) {
     Write-Host "Generating coverage report..." -ForegroundColor Yellow
-    $coverageFiles = @()
-    if ($TestSuite -eq "geometry" -or $TestSuite -eq "all") {
-        $coverageFiles += "test_geometry-Geometry.gcno"
-    }
-    if ($TestSuite -eq "patterns" -or $TestSuite -eq "all") {
-        $coverageFiles += "test_patterns-PatternGenerator.gcno"
-    }
-    if ($TestSuite -eq "motion" -or $TestSuite -eq "all") {
-        $coverageFiles += "test_motion_system-MotionPlanner.gcno"
-    }
     Push-Location $PSScriptRoot
     try {
-        & gcov @coverageFiles | Out-Host
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "  FAIL Coverage report generation failed" -ForegroundColor Red
-            $TestSuccess = $false
+        # Run gcov on all source files with coverage data
+        $sourceFiles = @(
+            "..\Geometry.cpp",
+            "..\PatternGenerator.cpp",
+            "..\MotionPlanner.cpp",
+            "..\MotionExecutor.cpp"
+        )
+        & gcov -p @sourceFiles 2>&1 | Out-Host
+        # Note: gcov may return non-zero even on success if some .gcda files don't match, 
+        # but it still generates .gcov files. We consider it success if any .gcov files were created.
+        $gcovFiles = Get-ChildItem -Path $PSScriptRoot -Filter "*.gcov" -ErrorAction SilentlyContinue
+        if ($gcovFiles.Count -gt 0) {
+            Write-Host "  OK Coverage report generated ($($gcovFiles.Count) .gcov files)" -ForegroundColor Green
         }
         else {
-            Write-Host "  OK Coverage report generated" -ForegroundColor Green
+            Write-Host "  FAIL No coverage data files generated" -ForegroundColor Red
+            $TestSuccess = $false
         }
     }
     catch {

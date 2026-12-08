@@ -421,5 +421,10 @@ sketch/
 core/
 libraries/
 tests/*.exe
-tests/test_motion_system
+tests/test_basic
+tests/test_geometry
 tests/test_patterns
+tests/test_motion_system
+tests/*.gcov
+tests/*.gcda
+tests/*.gcno
