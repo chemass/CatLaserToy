@@ -11,8 +11,7 @@ LDFLAGS =
 BASIC_SOURCES = test_basic.cpp
 GEOMETRY_SOURCES = ../Geometry.cpp test_geometry.cpp
 PATTERN_SOURCES = ../Geometry.cpp ../PatternGenerator.cpp test_patterns.cpp  
-MOTION_SOURCES = ../Geometry.cpp ../MotionPlanner.cpp ../MotionExecutor.cpp test_motion_system.cpp
-MOTION_SOURCES_TOO = ../Geometry.cpp ../MotionPlanner.cpp ../PatternGenerator.cpp test_motion_system.cpp
+MOTION_SOURCES = ../Geometry.cpp ../PatternGenerator.cpp ../MotionPlanner.cpp ../MotionExecutor.cpp ServoControllerStub.cpp test_motion_system.cpp
 
 # Test executables
 BASIC_TEST = test_basic

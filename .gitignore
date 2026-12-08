@@ -421,3 +421,5 @@ sketch/
 core/
 libraries/
 tests/*.exe
+tests/test_motion_system
+tests/test_patterns
