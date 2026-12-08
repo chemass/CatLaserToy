@@ -528,6 +528,7 @@ void notifySetupMode(AsyncWebSocketClient *client) {
 }
 
 // Variables for PIR sensor state management
+bool pirEnabled = true;
 bool lastPirState = false;
 unsigned long lastPirChangeTime = 0;
 bool queueCompletedWithPirStillActive = false;
@@ -540,7 +541,8 @@ void loop() {
     bool pirState = digitalRead(pirPin) == HIGH;
     
     // Check if PIR sensor has detected motion and we're not already running a queue
-    if (pirState && !queueActive && !patternActive) {
+    // and we're not in point storage mode
+    if (pirState && !queueActive && !patternActive && !inPointStorageMode) {
         // Motion detected and we're not already running a pattern
         
         if (queueSize > 0) {
@@ -659,6 +661,7 @@ void loop() {
 // Function to enter point storage mode
 void enterPointStorageMode() {
     inPointStorageMode = true;
+    
     currentPointIndex = 0;
     Serial.println("Entering point storage mode. Use the web interface to position the laser and store points.");
     lastLedToggleTime = millis();

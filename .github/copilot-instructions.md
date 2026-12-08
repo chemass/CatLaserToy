@@ -1,101 +1,40 @@
 
-# Cat Laser Toy - AI Coding Assistant Guide
+## Cat Laser Toy — Quick AI contributor notes
 
-## Project Overview
-This project is an ESP32-based automated laser toy for cats, featuring:
-- 2-axis servo control
-- WiFi connectivity and mDNS hostname
-- Real-time WebSocket API for web/mobile control
-- Persistent boundary storage (EEPROM)
-- Manual and automated pattern modes
-- Decoupled motion control architecture for testability
+This repo runs on an ESP32 and is split into three cooperating layers:
 
-## Main Components & File Responsibilities
+- Planning: `MotionPlanner.*`, `PatternGenerator.*`, and `Geometry.*` generate normalized (0..1) paths and map them into a stored 4-point boundary.
+- Execution: `MotionExecutor.*` queues MotionCommands (non-blocking, max ~200), supports immediate moves and emergency stop.
+- Hardware: `ServoController.*` sends PWM to servos and controls the laser (note: laser logic is inverted — HIGH means OFF).
 
-- **CatLaserToy.ino**: Main sketch; setup, loop, WiFi server, WebSocket event handler, high-level state management
-- **Button.h/.cpp**: Debounced button input, long-press detection
-- **Geometry.h/.cpp**: 2D point, normalized point, rectangle, quadrilateral, and geometric utilities (mapping, interpolation)
-- **StorageManager.h/.cpp**: EEPROM persistence for 4-point boundary, setup flag, load/save logic
-- **MotionPlanner.h/.cpp**: Geometric motion planning, pattern generation, boundary mapping, path interpolation
-- **PatternGenerator.h/.cpp**: Abstract base and concrete classes for zigzag, spiral, random walk, figure-8, perimeter patterns
-- **ServoController.h/.cpp**: Hardware abstraction for servo PWM, laser control, position tracking, limit enforcement
-- **MotionExecutor.h/.cpp**: Command queue, non-blocking execution, immediate moves, emergency stop
-- **WebInterface.h**: Embedded HTML for web UI (generated from `web/index.html`)
-- **web/index.html**: Source for web interface (UI, JS, CSS)
+Key files to edit or inspect
 
-## Motion Control Architecture
+- `CatLaserToy.ino` — main setup/loop, WebSocket `/ws` handlers.
+- `web/index.html` — live UI; edit here and then copy/convert into `WebInterface.h` before flashing.
+- `PatternGenerator.h/.cpp` — add new patterns by subclassing (examples: zigzag, spiral, figure-8).
+- `MotionPlanner.*` — maps normalized points to the stored boundary using bilinear interpolation.
+- `StorageManager.*` — EEPROM storage for the 4-point boundary; validation flag is `0xDEADBEEF`.
+- `tests/` — unit tests and `MockServoController.h` for CI without hardware.
 
-1. **Planning Layer** (`MotionPlanner`):
-   - Generates motion sequences from geometric patterns
-   - Maps normalized coordinates to boundary using bilinear interpolation
-   - Hardware-agnostic, pure logic
-2. **Hardware Layer** (`ServoController`):
-   - Controls servos and laser via ESP32 LEDC PWM
-   - Enforces position limits, tracks current position
-   - Inverted laser logic (HIGH = OFF)
-3. **Execution Layer** (`MotionExecutor`):
-   - Queues and executes motion commands (up to 200)
-   - Non-blocking execution in main loop
-   - Immediate movement and emergency stop
+Project-specific conventions and important examples
 
-## WebSocket API & Web Interface
+- Coordinates are normalized floats in [0,1]. All patterns output normalized points which `MotionPlanner` maps to servo coordinates.
+- WebSocket control examples sent to `/ws`:
+  - Move: `{ "type": "move", "x": 0.5, "y": 0.25 }`
+  - Start pattern: `{ "type": "zigzag-pattern" }` or `{ "type": "spiral-pattern" }`
+  - Setup/capture: `{ "type": "enter-setup" }`, `{ "type": "store-point" }`
+- Safety: motion queue limited (~200). Emergency stop clears queue and turns laser off. Laser auto-timeout is implemented (~5 minutes).
 
-- WebSocket endpoint: `/ws`
-- Accepts JSON commands for manual and pattern control:
-  - `{ "type": "move", "x": float, "y": float }` (normalized coordinates)
-  - `{ "type": "zigzag-pattern" }`, `{ "type": "spiral-pattern" }`, etc.
-  - `{ "type": "laser-toggle" }`, `{ "type": "enter-setup" }`, `{ "type": "store-point" }`
-  - `{ "type": "move-up" }`, `{ "type": "move-down" }`, `{ "type": "move-left" }`, `{ "type": "move-right" }`
-  - `{ "type": "stop-motion" }`, `{ "type": "stop-pattern" }`, `{ "type": "get-position" }`
-- Status and error responses sent as JSON
-- Web UI (in `web/index.html`) provides interactive controls, pattern buttons, setup mode, and visual feedback
+Build & test workflows (repo-specific)
 
-## Boundary Storage & Setup Mode
+- On Windows (PowerShell): run tests and build helper: `tests\\build_and_run.ps1` (uses local toolchain/mocks).
+- POSIX: use `tests/run_tests.sh` for unit tests.
+- An `arduino-cli` binary is included in `bin/arduino-cli` for local builds; prefer that or the system `arduino-cli` when compiling the sketch.
 
-- 4-point boundary (quadrilateral) stored in EEPROM
-- Setup mode allows user to calibrate corners via web interface
-- Validation flag (`0xDEADBEEF`) ensures boundary integrity
-- All pattern generation and mapping use the stored boundary
+Quick tips for contributors
 
-## Pattern Generation
+- To add a new pattern: create a `PatternGenerator` subclass, update `MotionPlanner` to expose it, then add a button/command in `web/index.html` and the WebSocket handler in `CatLaserToy.ino`.
+- To test without hardware: use `tests/MockServoController.h` and run unit tests under `tests/`.
+- When changing the web UI, copy `web/index.html` into `WebInterface.h` before flashing — the firmware serves the embedded HTML.
 
-- Extendable via `PatternGenerator` subclasses (zigzag, spiral, random, figure-8, perimeter)
-- Patterns generate normalized point sequences, mapped to boundary for servo movement
-- Timing and speed controlled via `MotionCommand.duration_ms`
-
-## Error Handling & Safety
-
-- Motion queue overflow protection (max 200 commands)
-- Laser auto-timeout (5 minutes)
-- Emergency stop disables laser and clears queue
-- All boundary loads check setup flag before use
-
-## Build System & Artifacts
-
-- Target: ESP32 (240MHz, 4MB flash)
-- Key dependencies: ESPAsyncWebServer, AsyncTCP
-- Build outputs: `.elf`, `.bin`, `.map` in `build/`
-- Web interface: edit `web/index.html`, regenerate `WebInterface.h` for deployment
-
-## Testing & Debugging
-
-- Serial output at 115200 baud for status and debugging
-- LED indicator (pin 2) blinks in setup mode
-- Unit tests for geometry, pattern generation, and motion planning (see `tests/`)
-- Integration tests with hardware mocks
-
-## Development Workflow
-
-1. Edit web UI in `web/index.html`, copy to `WebInterface.h` for deployment
-2. Add new patterns by subclassing `PatternGenerator` and updating `MotionPlanner`
-3. Use `motionExecutor.queueCommands()` for queued motion, `moveImmediate()` for direct moves
-4. Always check `motionExecutor.isBusy()` before queuing new patterns
-5. Use serial output and LED for debugging and status
-
-## Common Tasks
-
-- Add new pattern: subclass `PatternGenerator`, update `MotionPlanner`
-- Change hardware: update `ServoController` pin assignments
-- Debug motion: use serial output, test with manual moves and patterns
-- Emergency stop: call `motionExecutor.stop()`
-- Calibrate boundary: enter setup mode, store 4 points via web UI
+If anything here is unclear or you want more detail (build commands, example WebSocket messages, or a mapping of functions to responsibilities), tell me which area to expand and I will iterate.

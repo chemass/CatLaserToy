@@ -34,7 +34,7 @@ $(PATTERN_TEST): $(PATTERN_SOURCES) doctest.h
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -o $@ $(PATTERN_SOURCES) $(LDFLAGS)
 
 $(MOTION_TEST): test_motion_system.cpp MockServoController.h doctest.h
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -o $@ $(MOTION_SOURCES_TOO) $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -o $@ $(MOTION_SOURCES) $(LDFLAGS)
 
 # Run all tests
 test: all

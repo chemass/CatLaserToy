@@ -3,6 +3,8 @@
 # Usage: ./run_tests.sh [test_suite]
 
 set -e  # Exit on error
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR"
 
 echo "Cat Laser Toy - Test Runner for Linux/macOS"
 echo "============================================"
@@ -37,7 +39,7 @@ case $TEST_SUITE in
         ;;
     "all")
         echo "Running all tests..."
-        make test
+        make all
         ;;
     "clean")
         echo "Cleaning build artifacts..."

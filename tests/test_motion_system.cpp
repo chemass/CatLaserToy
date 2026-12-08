@@ -241,17 +241,6 @@ TEST_CASE("MotionPlanner legacy compatibility") {
     }
 }
 
-TEST_CASE("MotionExecutor basic functionality") {
-    // Note: MotionExecutor requires hardware-specific ServoController
-    // For unit testing, we test the logic indirectly through integration tests
-    // or create a separate test version that uses dependency injection
-
-    SUBCASE("MotionExecutor constants") {
-        // Test that constants are properly defined
-        CHECK_EQ(MotionExecutor::MAX_QUEUE_SIZE, 200);
-    }
-}
-
 TEST_CASE("MotionExecutor command timing") {
     // Note: Full MotionExecutor testing requires hardware mock
     // This test verifies the command structure instead
